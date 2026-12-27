@@ -7,14 +7,14 @@
   ];
   const todayKey = () => new Date().toLocaleDateString("en-CA");
   const dateLabel = key => new Date(key + "T12:00:00").toLocaleDateString("ar-EG",{weekday:"long",year:"numeric",month:"long",day:"numeric"});
-  const fresh = () => ({phrases:defaults.map((text,i)=>({id:"d"+i,text,custom:false,count:0})),selected:"d0",goal:100,daily:{},theme:"light",lastDate:todayKey()});
+  const fresh = () => ({phrases:defaults.map((text,i)=>({id:"d"+i,text,custom:false,count:0})),selected:"d0",goal:100,daily:{},pending:{},theme:"light",lastDate:todayKey()});
   let state = load();
   let undoStack = [];
   function load(){
     try {
       const raw = JSON.parse(localStorage.getItem(KEY));
       if (!raw || !Array.isArray(raw.phrases)) return fresh();
-      return {...fresh(),...raw,phrases:raw.phrases,pending:raw.pending||{}};
+      return {...fresh(),...raw,phrases:raw.phrases,pending:raw.pending&&typeof raw.pending==="object"?raw.pending:{}};
     } catch { return fresh(); }
   }
   function save(){ state.lastDate=todayKey(); localStorage.setItem(KEY,JSON.stringify(state)); }
@@ -33,7 +33,7 @@
     el("usedCount").textContent=Object.values(day.counts).filter(v=>v>0).length.toLocaleString("ar-EG");
     el("goalLabel").textContent=state.goal.toLocaleString("ar-EG");
     el("selectedDhikr").textContent=current?.text||"";
-    el("counterNumber").textContent=(state.pending?.[current?.id]||0).toLocaleString("ar-EG");
+    el("counterNumber").textContent=((state.pending?.[current?.id]||0)).toLocaleString("ar-EG");
     el("goalProgressText").textContent=`${day.total.toLocaleString("ar-EG")} / ${state.goal.toLocaleString("ar-EG")}`;
     el("goalProgress").style.width=Math.min(100,day.total/state.goal*100)+"%";
     el("dhikrList").innerHTML=state.phrases.map(p=>`<button class="dhikr-option ${p.id===state.selected?"selected":""}" data-select="${esc(p.id)}"><span class="phrase">${esc(p.text)}</span><span class="amount">${p.count.toLocaleString("ar-EG")}</span></button>`).join("");
@@ -58,7 +58,7 @@
   }
   function addCount(){
     const p=selected(); if(!p)return;
-    state.pending=state.pending||{};
+    if(!state.pending)state.pending={};
     undoStack.push({id:p.id,day:todayKey()});
     state.pending[p.id]=(state.pending[p.id]||0)+1;
     save();render();
@@ -75,26 +75,33 @@
   }
   function resetSelected(){
     const p=selected();if(!p)return;
-    state.pending=state.pending||{};
-    const amount=state.pending[p.id]||0;
-    if(!amount){toast("العداد بالفعل صفر، لا توجد جلسة لحفظها.");return;}
-    ask("حفظ الجلسة وتصفير العداد",`سيتم إضافة ${amount.toLocaleString("ar-EG")} مرة من «${p.text}» إلى الإحصائيات والسجل، ثم تصفير العداد.`,()=>{
-      const d=ensureDay();
-      p.count=(p.count||0)+amount;
-      d.total+=amount;
-      d.counts[p.id]=(d.counts[p.id]||0)+amount;
-      d.sessions=d.sessions||[];
-      d.sessions.push({id:p.id,text:p.text,count:amount,time:new Date().toISOString()});
-      delete state.pending[p.id];
+    ask("تصفير العداد",`هل تريدين تصفير الرقم الظاهر لذكر «${p.text}»؟ ستظل إحصائيات اليوم والسجل محفوظين كما هما.`,()=>{
+      // Commit this completed session once, then clear only its temporary counter.
+      const amount=state.pending?.[p.id]||0;
+      if(amount>0){
+        const d=ensureDay();
+        p.count=(p.count||0)+amount;
+        d.total=(d.total||0)+amount;
+        d.counts[p.id]=(d.counts[p.id]||0)+amount;
+        if(!Array.isArray(d.sessions))d.sessions=[];
+        d.sessions.push({dhikrId:p.id,count:amount,at:new Date().toISOString()});
+        delete state.pending[p.id];
+      }
       undoStack=undoStack.filter(item=>item.id!==p.id);
-      save();render();toast(`تم حفظ ${amount.toLocaleString("ar-EG")} مرة وتصفير العداد`);
+      save();render();toast(amount?`تم حفظ ${amount.toLocaleString("ar-EG")} في الإحصائيات والسجل`:"العداد بالفعل صفر");
     });
   }
   function ask(title,message,action){
-    el("dialogTitle").textContent=title;el("dialogText").textContent=message;
-    const dlg=el("confirmDialog");const btn=el("dialogConfirm");
-    const handler=e=>{if(e.submitter?.value==="confirm")action();btn.removeEventListener("click",handler);};
-    btn.addEventListener("click",handler,{once:true});dlg.showModal();
+    el("dialogTitle").textContent=title;
+    el("dialogText").textContent=message;
+    const dlg=el("confirmDialog");
+    const form=dlg.querySelector("form");
+    const handler=e=>{
+      if(e.submitter?.value==="confirm")action();
+      form.removeEventListener("submit",handler);
+    };
+    form.addEventListener("submit",handler,{once:true});
+    dlg.showModal();
   }
   function addPhrase(text){
     const clean=text.trim();if(!clean)return;
@@ -107,7 +114,16 @@
     if(navigator.share){try{await navigator.share({title:"إنجازي اليوم - ذِكر",text});}catch(e){if(e.name!=="AbortError")copyText(text);}}
     else copyText(text);
   }
-  async function copyText(text){try{await navigator.clipboard.writeText(text);toast("تم نسخ الملخص");}catch{const ta=document.createElement("textarea");ta.value=text;document.body.appendChild(ta);ta.select();document.execCommand("copy");ta.remove();toast("تم نسخ الملخص");}}
+  async function shareSite(){
+    const url=window.location.href.split("#")[0];
+    if(navigator.share){
+      try{await navigator.share({title:"ذِكر | عدّاد الأذكار",text:"جرّبي موقع ذِكر للأذكار والتسبيح 🌿",url});}
+      catch(e){if(e.name!=="AbortError")copyText(url,"تم نسخ رابط الموقع");}
+    }else{
+      copyText(url,"تم نسخ رابط الموقع");
+    }
+  }
+  async function copyText(text,successMessage="تم نسخ الملخص"){try{await navigator.clipboard.writeText(text);toast(successMessage);}catch{const ta=document.createElement("textarea");ta.value=text;document.body.appendChild(ta);ta.select();document.execCommand("copy");ta.remove();toast(successMessage);}}
   document.querySelectorAll(".tab").forEach(btn=>btn.addEventListener("click",()=>{
     document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active",b===btn));
     document.querySelectorAll(".view").forEach(v=>v.classList.remove("active"));
@@ -118,7 +134,10 @@
   el("addForm").addEventListener("submit",e=>{e.preventDefault();addPhrase(el("newDhikr").value);el("newDhikr").value="";});
   el("dailyGoal").addEventListener("change",e=>{state.goal=Number(e.target.value)||100;save();render();});
   el("themeBtn").addEventListener("click",()=>{state.theme=state.theme==="dark"?"light":"dark";save();render();});
-  el("shareBtn").addEventListener("click",share);el("copyBtn").addEventListener("click",()=>copyText(shareText()));
+  el("shareBtn").addEventListener("click",share);
+  el("copyBtn").addEventListener("click",()=>copyText(shareText()));
+  el("shareSiteBtn").addEventListener("click",shareSite);
+  el("shareLinkBtn").addEventListener("click",shareSite);
   el("manageList").addEventListener("click",e=>{
     const del=e.target.closest("[data-delete]"),edit=e.target.closest("[data-edit]");
     if(del){const p=state.phrases.find(x=>x.id===del.dataset.delete);ask("حذف الذكر",`هل تريدين حذف «${p.text}»؟ ستبقى أرقام الأيام السابقة في السجل.`,()=>{state.phrases=state.phrases.filter(x=>x.id!==p.id);if(state.selected===p.id)state.selected=state.phrases[0]?.id;save();render();toast("تم حذف الذكر");});}
@@ -126,6 +145,8 @@
   });
   // Persist a snapshot of today's totals before the date changes or the page closes.
   window.addEventListener("pagehide",save);
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")save();});
+  window.addEventListener("pageshow",()=>{try{const latest=JSON.parse(localStorage.getItem(KEY));if(latest&&Array.isArray(latest.phrases)){state={...state,...latest,pending:latest.pending&&typeof latest.pending==="object"?latest.pending:{}};render();}}catch{}});
   if("serviceWorker" in navigator && location.protocol!=="file:"){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));}
   render();
 })();
