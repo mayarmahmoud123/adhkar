@@ -72,8 +72,10 @@
     const p=selected();if(!p)return;
     const d=ensureDay(),n=d.counts[p.id]||0;
     if(!n){p.count=0;save();render();return;}
-    ask("تصفير العداد",`هل تريدين تصفير عداد «${p.text}»؟ سيظل سجل الأيام السابقة محفوظًا.`,()=>{
-      p.count=0;d.total=Math.max(0,d.total-n);d.counts[p.id]=0;undoStack=[];save();render();toast("تم تصفير العداد الحالي");
+    ask("تصفير العداد",`هل تريدين تصفير عداد «${p.text}»؟ سيُصفّر الرقم الظاهر فقط، وستظل إحصائيات اليوم محفوظة.`,()=>{
+      // Reset only the visible counter. Keep the daily totals and per-dhikr
+      // statistics intact so later sessions continue adding to the same day.
+      p.count=0;undoStack=[];save();render();toast("تم تصفير العداد الحالي مع الاحتفاظ بإحصائيات اليوم");
     });
   }
   function ask(title,message,action){
