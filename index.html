@@ -115,7 +115,9 @@
         <div class="panel share-panel">
           <h2>مشاركة إنجازك</h2>
           <p class="muted">شاركي إجمالي أذكارك اليوم مع من تحبين.</p>
-          <button id="shareBtn" class="primary-btn">مشاركة إنجاز اليوم</button>
+          <button id="shareBtn" class="primary-btn">مشاركة إنجازاتي نصيًا</button>
+          <button id="shareImageBtn" class="secondary-btn full-btn">🎉 تجهيز صورة إنجازاتي</button>
+          <p class="share-hint">صورة أنيقة فيها إجمالي أذكارك وتفاصيل إنجازك اليومي، جاهزة للحفظ أو الإرسال.</p>
           <button id="copyBtn" class="secondary-btn full-btn">نسخ ملخص اليوم</button>
           <button id="shareSiteBtn" class="secondary-btn full-btn">مشاركة رابط الموقع</button>
         </div>
@@ -125,6 +127,18 @@
     <footer><span>اللهم أعنّا على ذكرك وشكرك وحسن عبادتك</span><small>ذِكر • يعمل على جهازك ويحفظ تقدمك</small></footer>
   </div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <dialog id="achievementDialog" class="dialog achievement-dialog">
+    <form method="dialog" class="achievement-preview-form">
+      <h3>إنجازك اليوم 🌿</h3>
+      <p class="muted">الصورة جاهزة! تقدري تشاركيها أو تحفظيها على جهازك.</p>
+      <img id="achievementPreview" class="achievement-preview" alt="صورة إنجازاتك اليومية في تطبيق ذِكر">
+      <div class="dialog-actions achievement-actions">
+        <button value="close" class="secondary-btn">إغلاق</button>
+        <button id="downloadAchievementBtn" type="button" class="secondary-btn">حفظ الصورة</button>
+        <button id="sendAchievementBtn" type="button" class="primary-btn">مشاركة الصورة</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="confirmDialog" class="dialog">
     <form method="dialog"><h3 id="dialogTitle">تأكيد</h3><p id="dialogText"></p><div class="dialog-actions"><button value="cancel" class="secondary-btn">إلغاء</button><button id="dialogConfirm" value="confirm" class="primary-btn">تأكيد</button></div></form>
   </dialog>

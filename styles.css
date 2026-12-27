@@ -8,3 +8,7 @@
 .topbar-actions{display:flex;align-items:center;gap:8px}
 .top-share-btn{padding:9px 13px;white-space:nowrap}
 @media(max-width:420px){.top-share-btn{font-size:12px;padding:8px 10px}}
+
+
+/* Achievement sharing card preview */
+.share-hint{font-size:12px;line-height:1.8;color:var(--muted);margin:8px 0 2px}.achievement-dialog{max-width:520px;max-height:92vh;overflow:auto}.achievement-preview-form{display:grid;gap:12px}.achievement-preview-form h3{margin:0;color:var(--green);font-size:21px}.achievement-preview{display:block;width:min(100%,390px);max-height:62vh;object-fit:contain;margin:0 auto;border-radius:14px;background:#173f2b}.achievement-actions{display:flex;flex-wrap:wrap;gap:7px}.achievement-actions button{flex:1;min-width:90px}.dark .achievement-dialog{background:var(--surface);color:var(--text)}

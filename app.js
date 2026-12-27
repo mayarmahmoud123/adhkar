@@ -108,11 +108,73 @@
     if(state.phrases.some(p=>p.text===clean)){toast("هذا الذكر موجود بالفعل.");return;}
     const id="c"+Date.now();state.phrases.push({id,text:clean,custom:true,count:0});state.selected=id;save();render();toast("تمت إضافة الذكر");
   }
-  function shareText(){return `أنجزت اليوم ${totalToday()} من الأذكار في تطبيق ذِكر 🌿\nاللهم أعنّا على ذكرك وشكرك وحسن عبادتك.`;}
+  function todayAchievement(){
+    const day=ensureDay(), counts={...(day.counts||{})};
+    for(const [id,value] of Object.entries(state.pending||{})) counts[id]=(counts[id]||0)+(Number(value)||0);
+    const rows=state.phrases.map(p=>({text:p.text,count:counts[p.id]||0})).filter(x=>x.count>0).sort((a,b)=>b.count-a.count);
+    const total=rows.reduce((sum,row)=>sum+row.count,0);
+    return {total,rows,date:new Date().toLocaleDateString("ar-EG",{weekday:"long",year:"numeric",month:"long",day:"numeric"})};
+  }
+  function shareText(){
+    const stats=todayAchievement();
+    const details=stats.rows.length?stats.rows.map(row=>`• ${row.text}: ${row.count.toLocaleString("ar-EG")} مرة`).join("\n"):"لسه بداية الورد، اللهم بارك في القليل وكثّره 🌱";
+    return `إنجازي اليوم في تطبيق ذِكر 🌿\n${stats.total.toLocaleString("ar-EG")} ذكرًا\n${details}\nاللهم أعنّا على ذكرك وشكرك وحسن عبادتك.`;
+  }
   async function share(){
     const text=shareText();
     if(navigator.share){try{await navigator.share({title:"إنجازي اليوم - ذِكر",text});}catch(e){if(e.name!=="AbortError")copyText(text);}}
     else copyText(text);
+  }
+  let achievementBlob=null;
+  function roundedRect(ctx,x,y,w,h,r){
+    ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();
+  }
+  function makeAchievementImage(){
+    const stats=todayAchievement(), canvas=document.createElement("canvas");
+    canvas.width=1080;canvas.height=1350;
+    const ctx=canvas.getContext("2d");
+    const bg=ctx.createLinearGradient(0,0,1080,1350);bg.addColorStop(0,"#102f20");bg.addColorStop(1,"#285b3b");ctx.fillStyle=bg;ctx.fillRect(0,0,1080,1350);
+    ctx.fillStyle="rgba(235,214,160,.10)";ctx.beginPath();ctx.arc(1000,120,260,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.arc(80,1280,230,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle="rgba(235,214,160,.32)";ctx.lineWidth=3;roundedRect(ctx,42,42,996,1266,38);ctx.stroke();
+    ctx.textAlign="center";ctx.direction="rtl";ctx.fillStyle="#f1dca5";ctx.font="bold 66px Tahoma, Arial, sans-serif";ctx.fillText("ذِكــر",540,175);
+    ctx.fillStyle="#f5f7ef";ctx.font="bold 48px Tahoma, Arial, sans-serif";ctx.fillText("إنجازي اليوم",540,290);
+    ctx.fillStyle="#d9e8d8";ctx.font="30px Tahoma, Arial, sans-serif";ctx.fillText(stats.date,540,350);
+    const card=ctx.createLinearGradient(150,405,930,780);card.addColorStop(0,"#f5f0df");card.addColorStop(1,"#e6eddf");ctx.fillStyle=card;roundedRect(ctx,115,420,850,360,34);ctx.fill();
+    ctx.fillStyle="#315a3b";ctx.font="bold 42px Tahoma, Arial, sans-serif";ctx.fillText("إجمالي الأذكار",540,515);
+    ctx.fillStyle="#173f2b";ctx.font="bold 126px Tahoma, Arial, sans-serif";ctx.fillText(stats.total.toLocaleString("ar-EG"),540,665);
+    ctx.fillStyle="#52765a";ctx.font="30px Tahoma, Arial, sans-serif";ctx.fillText("ما شاء الله، تقبّل الله منكِ",540,730);
+    ctx.fillStyle="#f5f7ef";ctx.font="bold 38px Tahoma, Arial, sans-serif";ctx.fillText("تفاصيل وردي",540,875);
+    const rows=stats.rows.slice(0,5);ctx.textAlign="right";ctx.direction="rtl";ctx.font="32px Tahoma, Arial, sans-serif";
+    if(rows.length){rows.forEach((row,i)=>{const y=950+i*66;ctx.fillStyle="rgba(255,255,255,.10)";roundedRect(ctx,125,y-42,830,54,15);ctx.fill();ctx.fillStyle="#f5f7ef";const label=row.text.length>27?row.text.slice(0,26)+"…":row.text;ctx.fillText(label,915,y-4);ctx.textAlign="left";ctx.fillStyle="#f1dca5";ctx.font="bold 30px Tahoma, Arial, sans-serif";ctx.fillText(`${row.count.toLocaleString("ar-EG")} مرة`,165,y-4);ctx.textAlign="right";ctx.font="32px Tahoma, Arial, sans-serif";});}
+    else{ctx.textAlign="center";ctx.fillStyle="#e4eee3";ctx.font="30px Tahoma, Arial, sans-serif";ctx.fillText("ابدئي وردك اليوم، كل ذكر له أثر 🌱",540,980);}
+    ctx.textAlign="center";ctx.fillStyle="#f1dca5";ctx.font="30px Tahoma, Arial, sans-serif";ctx.fillText("اللهم أعنّا على ذكرك وشكرك وحسن عبادتك",540,1220);
+    return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error("تعذر إنشاء الصورة")),"image/png"));
+  }
+  async function prepareAchievement(){
+    try{
+      achievementBlob=await makeAchievementImage();
+      el("achievementPreview").src=URL.createObjectURL(achievementBlob);
+      el("achievementDialog").showModal();
+    }catch(error){toast("حصلت مشكلة أثناء تجهيز الصورة. حاولي مرة تانية.");}
+  }
+  function downloadAchievement(){
+    if(!achievementBlob)return;
+    const url=URL.createObjectURL(achievementBlob),a=document.createElement("a");
+    a.href=url;a.download=`dhikr-achievement-${todayKey()}.png`;document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1500);toast("تم حفظ صورة إنجازك");
+  }
+  async function sendAchievement(){
+    if(!achievementBlob)return;
+    const file=new File([achievementBlob],`dhikr-achievement-${todayKey()}.png`,{type:"image/png"});
+    const text=shareText();
+    if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){
+      try{await navigator.share({files:[file],title:"إنجازي اليوم - ذِكر",text});}
+      catch(error){if(error.name!=="AbortError"){downloadAchievement();copyText(text,"تم حفظ الصورة ونسخ ملخص الإنجاز");}}
+    }else{
+      downloadAchievement();
+      if(navigator.share){try{await navigator.share({title:"إنجازي اليوم - ذِكر",text});}catch(error){if(error.name!=="AbortError")copyText(text);}}
+      else copyText(text,"تم حفظ الصورة ونسخ ملخص الإنجاز");
+    }
   }
   async function shareSite(){
     const url=window.location.href.split("#")[0];
@@ -135,6 +197,10 @@
   el("dailyGoal").addEventListener("change",e=>{state.goal=Number(e.target.value)||100;save();render();});
   el("themeBtn").addEventListener("click",()=>{state.theme=state.theme==="dark"?"light":"dark";save();render();});
   el("shareBtn").addEventListener("click",share);
+  el("shareImageBtn").addEventListener("click",prepareAchievement);
+  el("sendAchievementBtn").addEventListener("click",sendAchievement);
+  el("downloadAchievementBtn").addEventListener("click",downloadAchievement);
+  el("achievementDialog").addEventListener("close",()=>{const src=el("achievementPreview").src;if(src.startsWith("blob:"))URL.revokeObjectURL(src);});
   el("copyBtn").addEventListener("click",()=>copyText(shareText()));
   el("shareSiteBtn").addEventListener("click",shareSite);
   el("shareLinkBtn").addEventListener("click",shareSite);
