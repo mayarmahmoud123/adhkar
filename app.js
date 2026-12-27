@@ -1,0 +1,117 @@
+(() => {
+  "use strict";
+  const KEY = "dhikr-app-v1";
+  const defaults = [
+    "أستغفر الله","أستغفر الله العظيم","سبحان الله وبحمده","سبحان الله",
+    "الحمد لله","لا إله إلا الله","الله أكبر","اللهم صل وسلم على نبينا محمد"
+  ];
+  const todayKey = () => new Date().toLocaleDateString("en-CA");
+  const dateLabel = key => new Date(key + "T12:00:00").toLocaleDateString("ar-EG",{weekday:"long",year:"numeric",month:"long",day:"numeric"});
+  const fresh = () => ({phrases:defaults.map((text,i)=>({id:"d"+i,text,custom:false,count:0})),selected:"d0",goal:100,daily:{},theme:"light",lastDate:todayKey()});
+  let state = load();
+  let undoStack = [];
+  function load(){
+    try {
+      const raw = JSON.parse(localStorage.getItem(KEY));
+      if (!raw || !Array.isArray(raw.phrases)) return fresh();
+      return {...fresh(),...raw,phrases:raw.phrases};
+    } catch { return fresh(); }
+  }
+  function save(){ state.lastDate=todayKey(); localStorage.setItem(KEY,JSON.stringify(state)); }
+  function ensureDay(){ const k=todayKey(); if(!state.daily[k]) state.daily[k]={total:0,counts:{},sessions:[]}; return state.daily[k]; }
+  function el(id){return document.getElementById(id);}
+  function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+  function totalToday(){return ensureDay().total;}
+  function phraseCount(id){return state.phrases.find(p=>p.id===id)?.count||0;}
+  function toast(msg){const t=el("toast");t.textContent=msg;t.classList.add("show");clearTimeout(toast.timer);toast.timer=setTimeout(()=>t.classList.remove("show"),2200);}
+  function selected(){return state.phrases.find(p=>p.id===state.selected)||state.phrases[0];}
+  function render(){
+    document.body.classList.toggle("dark",state.theme==="dark");
+    el("themeBtn").textContent=state.theme==="dark"?"☀":"☾";
+    const day=ensureDay(), current=selected();
+    el("todayTotal").textContent=day.total.toLocaleString("ar-EG");
+    el("usedCount").textContent=Object.values(day.counts).filter(v=>v>0).length.toLocaleString("ar-EG");
+    el("goalLabel").textContent=state.goal.toLocaleString("ar-EG");
+    el("selectedDhikr").textContent=current?.text||"";
+    el("counterNumber").textContent=(current?.count||0).toLocaleString("ar-EG");
+    el("goalProgressText").textContent=`${day.total.toLocaleString("ar-EG")} / ${state.goal.toLocaleString("ar-EG")}`;
+    el("goalProgress").style.width=Math.min(100,day.total/state.goal*100)+"%";
+    el("dhikrList").innerHTML=state.phrases.map(p=>`<button class="dhikr-option ${p.id===state.selected?"selected":""}" data-select="${esc(p.id)}"><span class="phrase">${esc(p.text)}</span><span class="amount">${p.count.toLocaleString("ar-EG")}</span></button>`).join("");
+    el("statsTotal").textContent=day.total.toLocaleString("ar-EG");
+    el("dailyGoal").value=String(state.goal);
+    const active=state.phrases.filter(p=>(day.counts[p.id]||0)>0);
+    el("statsBreakdown").innerHTML=active.length?active.map(p=>`<div class="breakdown-row"><span>${esc(p.text)}</span><strong>${(day.counts[p.id]||0).toLocaleString("ar-EG")}</strong></div>`).join(""):'<div class="empty">ابدئي الذكر لتظهر إحصائياتك هنا.</div>';
+    renderWeek(); renderHistory(); renderManage();
+  }
+  function renderWeek(){
+    const keys=Array.from({length:7},(_,i)=>{const d=new Date();d.setDate(d.getDate()-(6-i));return d.toLocaleDateString("en-CA")});
+    const values=keys.map(k=>state.daily[k]?.total||0), max=Math.max(1,...values);
+    el("weekChart").innerHTML=keys.map((k,i)=>{const d=new Date(k+"T12:00:00");const day=d.toLocaleDateString("ar-EG",{weekday:"short"});const v=values[i];return `<div class="day-column"><b>${v? v.toLocaleString("ar-EG"):""}</b><div class="bar-track"><span class="bar" style="height:${v?Math.max(4,v/max*100):3}%"></span></div><small>${day}</small></div>`}).join("");
+  }
+  function renderHistory(){
+    const entries=Object.entries(state.daily).filter(([,d])=>d.total>0).sort((a,b)=>b[0].localeCompare(a[0]));
+    el("historyDays").textContent=`${entries.length.toLocaleString("ar-EG")} يوم`;
+    el("historyList").innerHTML=entries.length?entries.map(([key,d],i)=>`<details class="history-day" ${i===0?"open":""}><summary class="history-day-head"><span><strong>${dateLabel(key)}</strong><small>اضغطي لعرض التفاصيل</small></span><strong>${d.total.toLocaleString("ar-EG")} مرة</strong></summary><div class="history-detail">${Object.entries(d.counts||{}).filter(([,v])=>v>0).map(([id,v])=>{const p=state.phrases.find(x=>x.id===id);return `<div><span>${esc(p?.text||"ذكر سابق")}</span><b>${v.toLocaleString("ar-EG")}</b></div>`}).join("")}</div></details>`).join(""):'<div class="empty">لا يوجد سجل بعد. كل ما تذكرينه سيُحفظ هنا تلقائيًا.</div>';
+  }
+  function renderManage(){
+    el("manageList").innerHTML=state.phrases.map(p=>`<div class="manage-item"><span>${esc(p.text)}</span><div class="manage-actions">${p.custom?`<button class="mini-btn" data-edit="${esc(p.id)}">تعديل</button><button class="mini-btn delete" data-delete="${esc(p.id)}">حذف</button>`:"<small class='muted'>أساسي</small>"}</div></div>`).join("");
+  }
+  function addCount(){
+    const p=selected(); if(!p)return;
+    undoStack.push({id:p.id,day:todayKey()});
+    p.count++;const d=ensureDay();d.total++;d.counts[p.id]=(d.counts[p.id]||0)+1;
+    save();render();
+    if(navigator.vibrate) navigator.vibrate(12);
+  }
+  function undo(){
+    const last=undoStack.pop();if(!last||last.day!==todayKey()){toast("لا توجد ضغطة حديثة للتراجع عنها.");return;}
+    const p=state.phrases.find(x=>x.id===last.id),d=ensureDay();if(!p||!d.counts[last.id])return;
+    p.count=Math.max(0,p.count-1);d.counts[last.id]--;d.total=Math.max(0,d.total-1);save();render();toast("تم التراجع عن آخر ضغطة");
+  }
+  function resetSelected(){
+    const p=selected();if(!p)return;
+    const d=ensureDay(),n=d.counts[p.id]||0;
+    if(!n){p.count=0;save();render();return;}
+    ask("تصفير العداد",`هل تريدين تصفير عداد «${p.text}»؟ سيظل سجل الأيام السابقة محفوظًا.`,()=>{
+      p.count=0;d.total=Math.max(0,d.total-n);d.counts[p.id]=0;undoStack=[];save();render();toast("تم تصفير العداد الحالي");
+    });
+  }
+  function ask(title,message,action){
+    el("dialogTitle").textContent=title;el("dialogText").textContent=message;
+    const dlg=el("confirmDialog");const btn=el("dialogConfirm");
+    const handler=e=>{if(e.submitter?.value==="confirm")action();btn.removeEventListener("click",handler);};
+    btn.addEventListener("click",handler,{once:true});dlg.showModal();
+  }
+  function addPhrase(text){
+    const clean=text.trim();if(!clean)return;
+    if(state.phrases.some(p=>p.text===clean)){toast("هذا الذكر موجود بالفعل.");return;}
+    const id="c"+Date.now();state.phrases.push({id,text:clean,custom:true,count:0});state.selected=id;save();render();toast("تمت إضافة الذكر");
+  }
+  function shareText(){return `أنجزت اليوم ${totalToday()} من الأذكار في تطبيق ذِكر 🌿\nاللهم أعنّا على ذكرك وشكرك وحسن عبادتك.`;}
+  async function share(){
+    const text=shareText();
+    if(navigator.share){try{await navigator.share({title:"إنجازي اليوم - ذِكر",text});}catch(e){if(e.name!=="AbortError")copyText(text);}}
+    else copyText(text);
+  }
+  async function copyText(text){try{await navigator.clipboard.writeText(text);toast("تم نسخ الملخص");}catch{const ta=document.createElement("textarea");ta.value=text;document.body.appendChild(ta);ta.select();document.execCommand("copy");ta.remove();toast("تم نسخ الملخص");}}
+  document.querySelectorAll(".tab").forEach(btn=>btn.addEventListener("click",()=>{
+    document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active",b===btn));
+    document.querySelectorAll(".view").forEach(v=>v.classList.remove("active"));
+    el(btn.dataset.view+"View").classList.add("active");
+  }));
+  el("dhikrList").addEventListener("click",e=>{const b=e.target.closest("[data-select]");if(!b)return;state.selected=b.dataset.select;save();render();});
+  el("countBtn").addEventListener("click",addCount);el("undoBtn").addEventListener("click",undo);el("resetBtn").addEventListener("click",resetSelected);
+  el("addForm").addEventListener("submit",e=>{e.preventDefault();addPhrase(el("newDhikr").value);el("newDhikr").value="";});
+  el("dailyGoal").addEventListener("change",e=>{state.goal=Number(e.target.value)||100;save();render();});
+  el("themeBtn").addEventListener("click",()=>{state.theme=state.theme==="dark"?"light":"dark";save();render();});
+  el("shareBtn").addEventListener("click",share);el("copyBtn").addEventListener("click",()=>copyText(shareText()));
+  el("manageList").addEventListener("click",e=>{
+    const del=e.target.closest("[data-delete]"),edit=e.target.closest("[data-edit]");
+    if(del){const p=state.phrases.find(x=>x.id===del.dataset.delete);ask("حذف الذكر",`هل تريدين حذف «${p.text}»؟ ستبقى أرقام الأيام السابقة في السجل.`,()=>{state.phrases=state.phrases.filter(x=>x.id!==p.id);if(state.selected===p.id)state.selected=state.phrases[0]?.id;save();render();toast("تم حذف الذكر");});}
+    if(edit){const p=state.phrases.find(x=>x.id===edit.dataset.edit);const value=prompt("عدّلي نص الذكر:",p.text);if(value?.trim()){p.text=value.trim();save();render();toast("تم تعديل الذكر");}}
+  });
+  // Persist a snapshot of today's totals before the date changes or the page closes.
+  window.addEventListener("pagehide",save);
+  if("serviceWorker" in navigator && location.protocol!=="file:"){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));}
+  render();
+})();

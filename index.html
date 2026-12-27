@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#173f2b">
+  <meta name="description" content="ذِكر - عدّاد أذكار بسيط مع حفظ تلقائي وإحصائيات وسجل يومي.">
+  <title>ذِكر | عدّاد الأذكار</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="ذِكر - الرئيسية">
+        <span class="brand-mark">ذ</span>
+        <span><strong>ذِكر</strong><small>مساحة لطمأنينة قلبك</small></span>
+      </a>
+      <button id="themeBtn" class="icon-btn" aria-label="تبديل المظهر" title="تبديل المظهر">☾</button>
+    </header>
+
+    <main>
+      <section class="welcome">
+        <p class="eyebrow">وَاذْكُر رَّبَّكَ كَثِيرًا</p>
+        <h1>اجعل لسانك عامرًا بذكر الله</h1>
+        <p class="muted">مساحة هادئة لوردك اليومي، بدون تعقيد.</p>
+      </section>
+
+      <section class="summary-grid" aria-label="ملخص اليوم">
+        <article class="summary-card">
+          <span class="summary-icon">✧</span>
+          <div><p>إجمالي اليوم</p><strong id="todayTotal">0</strong></div>
+        </article>
+        <article class="summary-card">
+          <span class="summary-icon">◎</span>
+          <div><p>الأذكار المستخدمة</p><strong id="usedCount">0</strong></div>
+        </article>
+        <article class="summary-card">
+          <span class="summary-icon">♡</span>
+          <div><p>هدف اليوم</p><strong id="goalLabel">100</strong></div>
+        </article>
+      </section>
+
+      <nav class="tabs" aria-label="التنقل">
+        <button class="tab active" data-view="counter">العداد</button>
+        <button class="tab" data-view="stats">الإحصائيات</button>
+        <button class="tab" data-view="history">السجل</button>
+        <button class="tab" data-view="manage">أذكاري</button>
+      </nav>
+
+      <section id="counterView" class="view active">
+        <div class="panel">
+          <div class="section-heading">
+            <div><p class="eyebrow">وردك الحالي</p><h2>اختاري الذكر</h2></div>
+            <span class="soft-pill">حفظ تلقائي</span>
+          </div>
+          <div id="dhikrList" class="dhikr-list"></div>
+        </div>
+        <div class="panel counter-panel">
+          <p class="muted small">الذكر المختار</p>
+          <h2 id="selectedDhikr" class="selected-dhikr">أستغفر الله</h2>
+          <div class="counter-number" id="counterNumber" aria-live="polite">0</div>
+          <p class="muted small">اضغطي على الدائرة لإضافة مرة واحدة</p>
+          <button id="countBtn" class="count-button" aria-label="زيادة عداد الذكر">
+            <span class="count-plus">＋</span><strong>تسبيح</strong>
+          </button>
+          <div class="counter-actions">
+            <button id="undoBtn" class="secondary-btn">تراجع عن آخر ضغطة</button>
+            <button id="resetBtn" class="text-btn">تصفير هذا الذكر</button>
+          </div>
+          <div class="goal-row"><span>تقدم هدف اليوم</span><strong id="goalProgressText">0 / 100</strong></div>
+          <div class="progress-track"><span id="goalProgress"></span></div>
+        </div>
+      </section>
+
+      <section id="statsView" class="view">
+        <div class="panel">
+          <p class="eyebrow">نظرة على يومك</p><h2>إحصائيات اليوم</h2>
+          <div class="big-stat"><strong id="statsTotal">0</strong><span>ذكرًا اليوم</span></div>
+          <div class="goal-setting">
+            <label for="dailyGoal">الهدف اليومي</label>
+            <select id="dailyGoal">
+              <option value="33">33 مرة</option><option value="100" selected>100 مرة</option>
+              <option value="300">300 مرة</option><option value="500">500 مرة</option>
+              <option value="1000">1000 مرة</option>
+            </select>
+          </div>
+          <div id="statsBreakdown" class="breakdown"></div>
+        </div>
+        <div class="panel">
+          <div class="section-heading"><div><p class="eyebrow">آخر سبعة أيام</p><h2>نشاطك اليومي</h2></div></div>
+          <div id="weekChart" class="week-chart"></div>
+        </div>
+      </section>
+
+      <section id="historyView" class="view">
+        <div class="panel">
+          <div class="section-heading"><div><p class="eyebrow">رحلتك مع الذكر</p><h2>السجل اليومي</h2></div><span class="soft-pill" id="historyDays">0 يوم</span></div>
+          <p class="muted">يُحفظ سجل كل يوم تلقائيًا، ويمكنك مراجعة إجمالي كل يوم وتفاصيل الأذكار.</p>
+          <div id="historyList" class="history-list"></div>
+        </div>
+      </section>
+
+      <section id="manageView" class="view">
+        <div class="panel">
+          <p class="eyebrow">أضيفي لمجموعتك</p><h2>أذكاري الخاصة</h2>
+          <form id="addForm" class="add-form">
+            <label for="newDhikr">نص الذكر</label>
+            <input id="newDhikr" maxlength="120" placeholder="اكتبي الذكر الذي تريدينه..." required>
+            <button class="primary-btn" type="submit">＋ إضافة ذكر</button>
+          </form>
+          <div id="manageList" class="manage-list"></div>
+        </div>
+        <div class="panel share-panel">
+          <h2>مشاركة إنجازك</h2>
+          <p class="muted">شاركي إجمالي أذكارك اليوم مع من تحبين.</p>
+          <button id="shareBtn" class="primary-btn">مشاركة إنجاز اليوم</button>
+          <button id="copyBtn" class="secondary-btn full-btn">نسخ ملخص اليوم</button>
+        </div>
+      </section>
+    </main>
+
+    <footer><span>اللهم أعنّا على ذكرك وشكرك وحسن عبادتك</span><small>ذِكر • يعمل على جهازك ويحفظ تقدمك</small></footer>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <dialog id="confirmDialog" class="dialog">
+    <form method="dialog"><h3 id="dialogTitle">تأكيد</h3><p id="dialogText"></p><div class="dialog-actions"><button value="cancel" class="secondary-btn">إلغاء</button><button id="dialogConfirm" value="confirm" class="primary-btn">تأكيد</button></div></form>
+  </dialog>
+  <script src="./app.js"></script>
+</body>
+</html>
