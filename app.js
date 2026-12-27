@@ -14,7 +14,7 @@
     try {
       const raw = JSON.parse(localStorage.getItem(KEY));
       if (!raw || !Array.isArray(raw.phrases)) return fresh();
-      return {...fresh(),...raw,phrases:raw.phrases};
+      return {...fresh(),...raw,phrases:raw.phrases,pending:raw.pending||{}};
     } catch { return fresh(); }
   }
   function save(){ state.lastDate=todayKey(); localStorage.setItem(KEY,JSON.stringify(state)); }
@@ -33,7 +33,7 @@
     el("usedCount").textContent=Object.values(day.counts).filter(v=>v>0).length.toLocaleString("ar-EG");
     el("goalLabel").textContent=state.goal.toLocaleString("ar-EG");
     el("selectedDhikr").textContent=current?.text||"";
-    el("counterNumber").textContent=(current?.count||0).toLocaleString("ar-EG");
+    el("counterNumber").textContent=(state.pending?.[current?.id]||0).toLocaleString("ar-EG");
     el("goalProgressText").textContent=`${day.total.toLocaleString("ar-EG")} / ${state.goal.toLocaleString("ar-EG")}`;
     el("goalProgress").style.width=Math.min(100,day.total/state.goal*100)+"%";
     el("dhikrList").innerHTML=state.phrases.map(p=>`<button class="dhikr-option ${p.id===state.selected?"selected":""}" data-select="${esc(p.id)}"><span class="phrase">${esc(p.text)}</span><span class="amount">${p.count.toLocaleString("ar-EG")}</span></button>`).join("");
@@ -58,24 +58,36 @@
   }
   function addCount(){
     const p=selected(); if(!p)return;
+    state.pending=state.pending||{};
     undoStack.push({id:p.id,day:todayKey()});
-    p.count++;const d=ensureDay();d.total++;d.counts[p.id]=(d.counts[p.id]||0)+1;
+    state.pending[p.id]=(state.pending[p.id]||0)+1;
     save();render();
     if(navigator.vibrate) navigator.vibrate(12);
   }
   function undo(){
-    const last=undoStack.pop();if(!last||last.day!==todayKey()){toast("لا توجد ضغطة حديثة للتراجع عنها.");return;}
-    const p=state.phrases.find(x=>x.id===last.id),d=ensureDay();if(!p||!d.counts[last.id])return;
-    p.count=Math.max(0,p.count-1);d.counts[last.id]--;d.total=Math.max(0,d.total-1);save();render();toast("تم التراجع عن آخر ضغطة");
+    const last=undoStack.pop();
+    if(!last||last.day!==todayKey()){toast("لا توجد ضغطة حديثة للتراجع عنها.");return;}
+    const pending=state.pending||{};
+    if(!pending[last.id]){toast("لا توجد ضغطة حديثة للتراجع عنها.");return;}
+    pending[last.id]=Math.max(0,pending[last.id]-1);
+    if(!pending[last.id])delete pending[last.id];
+    save();render();toast("تم التراجع عن آخر ضغطة");
   }
   function resetSelected(){
     const p=selected();if(!p)return;
-    const d=ensureDay(),n=d.counts[p.id]||0;
-    if(!n){p.count=0;save();render();return;}
-    ask("تصفير العداد",`هل تريدين تصفير عداد «${p.text}»؟ سيُصفّر الرقم الظاهر فقط، وستظل إحصائيات اليوم محفوظة.`,()=>{
-      // Reset only the visible counter. Keep the daily totals and per-dhikr
-      // statistics intact so later sessions continue adding to the same day.
-      p.count=0;undoStack=[];save();render();toast("تم تصفير العداد الحالي مع الاحتفاظ بإحصائيات اليوم");
+    state.pending=state.pending||{};
+    const amount=state.pending[p.id]||0;
+    if(!amount){toast("العداد بالفعل صفر، لا توجد جلسة لحفظها.");return;}
+    ask("حفظ الجلسة وتصفير العداد",`سيتم إضافة ${amount.toLocaleString("ar-EG")} مرة من «${p.text}» إلى الإحصائيات والسجل، ثم تصفير العداد.`,()=>{
+      const d=ensureDay();
+      p.count=(p.count||0)+amount;
+      d.total+=amount;
+      d.counts[p.id]=(d.counts[p.id]||0)+amount;
+      d.sessions=d.sessions||[];
+      d.sessions.push({id:p.id,text:p.text,count:amount,time:new Date().toISOString()});
+      delete state.pending[p.id];
+      undoStack=undoStack.filter(item=>item.id!==p.id);
+      save();render();toast(`تم حفظ ${amount.toLocaleString("ar-EG")} مرة وتصفير العداد`);
     });
   }
   function ask(title,message,action){
