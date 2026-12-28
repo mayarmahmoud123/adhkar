@@ -204,6 +204,76 @@
   el("copyBtn").addEventListener("click",()=>copyText(shareText()));
   el("shareSiteBtn").addEventListener("click",shareSite);
   el("shareLinkBtn").addEventListener("click",shareSite);
+
+  // Direct PWA installation from the user's button whenever the browser exposes it.
+  let installPrompt=null;
+  let installInProgress=false;
+  const installBtn=el("installBtn");
+  const installHelpDialog=el("installHelpDialog");
+  const installHelpText=el("installHelpText");
+
+  function showInstallHelp(message){
+    installHelpText.textContent=message;
+    if(!installHelpDialog.open)installHelpDialog.showModal();
+  }
+
+  window.addEventListener("beforeinstallprompt",event=>{
+    // Keep the browser's native install prompt for the explicit button click.
+    event.preventDefault();
+    installPrompt=event;
+    installBtn.hidden=false;
+  });
+
+  window.addEventListener("appinstalled",()=>{
+    installPrompt=null;
+    installBtn.hidden=true;
+    toast("تم تثبيت تطبيق ذِكر بنجاح 🌿");
+  });
+
+  installBtn.addEventListener("click",async()=>{
+    if(installInProgress)return;
+
+    // This is the native install dialog, opened directly by the user's click.
+    if(installPrompt){
+      const promptEvent=installPrompt;
+      installPrompt=null;
+      installInProgress=true;
+      try{
+        await promptEvent.prompt();
+        const choice=await promptEvent.userChoice;
+        if(choice?.outcome==="accepted"){
+          toast("جاري تثبيت ذِكر 🌿");
+        }else{
+          toast("لم يتم التثبيت. يمكنك الضغط على تنزيل مرة أخرى لاحقًا.");
+        }
+      }catch(error){
+        showInstallHelp("المتصفح لم يعرض نافذة التثبيت الآن. افتحي قائمة المتصفح واختاري «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».");
+      }finally{
+        installInProgress=false;
+      }
+      return;
+    }
+
+    const ua=navigator.userAgent||"";
+    const isIOS=/iPad|iPhone|iPod/.test(ua)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+    const isAndroid=/Android/i.test(ua);
+    const isInstalled=window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone===true;
+
+    if(isInstalled){
+      installBtn.hidden=true;
+      toast("تطبيق ذِكر مثبت بالفعل على جهازك 🌿");
+    }else if(isIOS){
+      showInstallHelp("على iPhone أو iPad: اضغطي زر المشاركة في Safari، ثم اختاري «إضافة إلى الشاشة الرئيسية»، وبعدها اضغطي «إضافة».");
+    }else if(isAndroid){
+      showInstallHelp("لو لم تظهر نافذة التثبيت تلقائيًا: افتحي قائمة Chrome (⋮)، ثم اختاري «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية». قد لا يعرض Chrome نافذة التثبيت إلا عندما يكون الموقع مؤهلًا للتثبيت.");
+    }else{
+      showInstallHelp("على Chrome أو Edge: استخدمي زر التثبيت الذي يظهر بجانب شريط العنوان، أو افتحي قائمة المتصفح واختاري «تثبيت ذِكر». إذا كان المتصفح مؤهلًا ووفّر نافذة التثبيت للموقع، سيستدعيها زر «تنزيل التطبيق» مباشرة.");
+    }
+  });
+
+  if(window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone===true){
+    installBtn.hidden=true;
+  }
   el("manageList").addEventListener("click",e=>{
     const del=e.target.closest("[data-delete]"),edit=e.target.closest("[data-edit]");
     if(del){const p=state.phrases.find(x=>x.id===del.dataset.delete);ask("حذف الذكر",`هل تريدين حذف «${p.text}»؟ ستبقى أرقام الأيام السابقة في السجل.`,()=>{state.phrases=state.phrases.filter(x=>x.id!==p.id);if(state.selected===p.id)state.selected=state.phrases[0]?.id;save();render();toast("تم حذف الذكر");});}
